@@ -22,10 +22,9 @@ type Theme struct {
 }
 
 func defaultThemeName() string {
-	if !termenv.HasDarkBackground() {
-		return "light"
-	}
-	return "dark"
+	// The ansi theme names palette slots, not colours, so the terminal's own
+	// theme decides what they look like. No background detection is needed.
+	return "ansi"
 }
 
 func loadTheme(theme string) (Theme, error) {
@@ -65,9 +64,11 @@ func loadTheme(theme string) (Theme, error) {
 		colorGray:     env.Color("7"),
 		colorMagenta:  env.Color("13"),
 		colorCyan:     env.Color("8"),
-		colorBgRed:    env.Color("1"),
-		colorBgYellow: env.Color("3"),
-		colorBgGreen:  env.Color("2"),
+		// One neutral track (bright black) behind every bar: the filled part
+		// is the bright colour, the unfilled part is the track.
+		colorBgRed:    env.Color("8"),
+		colorBgYellow: env.Color("8"),
+		colorBgGreen:  env.Color("8"),
 	}
 
 	if _, ok := themes[theme]; !ok {
