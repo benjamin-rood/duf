@@ -36,9 +36,10 @@ func loadTheme(theme string) (Theme, error) {
 		// not asked or does not answer, the ansi theme, which names palette
 		// slots and so follows the terminal without being told its colours.
 		theme = "ansi"
-		if term.IsTerminal(int(os.Stdout.Fd())) {
+		// Ask only where colour is wanted and the answer will be used.
+		if env != termenv.Ascii && os.Getenv("TERM") != "dumb" && term.IsTerminal(int(os.Stdout.Fd())) {
 			if p, ok := queryPalette(); ok {
-				return autoTheme(p), nil
+				return autoTheme(p, env), nil
 			}
 		}
 	}
@@ -91,24 +92,40 @@ func loadTheme(theme string) (Theme, error) {
 	return themes[theme], nil
 }
 
-// autoTheme builds a theme from what the terminal reports about its colours:
-// each role takes the palette slot (normal or bright) that contrasts most with
-// the background, and the bar track is the background nudged toward the
-// foreground, so it shows on any background, light or dark.
-func autoTheme(p palette) Theme {
-	slot := func(a, b int) termenv.Color { return env.Color(strconv.Itoa(p.readable(a, b))) }
-	track := env.Color("8")
-	if env == termenv.TrueColor {
-		track = env.Color(mix(p.bg, p.fg, 0.18).hex())
+// autoTheme builds a theme from what the terminal reports about its colours.
+// Each colour role keeps its normal palette slot unless a bright one of the
+// same hue reads better; where no slot reads well and the terminal can show
+// any colour, the slot is lifted toward the foreground until it does. The bar
+// track is the background nudged toward the foreground, and the dim text
+// (type and filesystem) is the foreground nudged toward the background, so
+// both are visible and neither dominates on any background, light or dark.
+func autoTheme(p palette, profile termenv.Profile) Theme {
+	rich := profile != termenv.ANSI // 256 colours or more: any colour can be asked for
+	role := func(normal, bright int) termenv.Color {
+		s := p.readableSlot(normal, bright)
+		if rich && contrast(p.slot[s], p.bg) < readableContrast {
+			return profile.Color(p.lift(p.slot[s]).hex())
+		}
+		return profile.Color(strconv.Itoa(s))
+	}
+	var gray, track termenv.Color
+	if rich {
+		gray = profile.Color(mix(p.fg, p.bg, 0.35).hex())
+		track = profile.Color(mix(p.bg, p.fg, 0.18).hex())
+	} else {
+		// below the foreground's own contrast, so that it stays dim
+		g := p.nearest(contrast(p.fg, p.bg)*0.7, 7, 8)
+		gray = profile.Color(strconv.Itoa(g))
+		track = profile.Color(strconv.Itoa(p.nearest(1.5, 0, 8, 7)))
 	}
 	return Theme{
-		colorRed:      slot(1, 9),
-		colorYellow:   slot(3, 11),
-		colorGreen:    slot(2, 10),
-		colorBlue:     slot(4, 12),
-		colorGray:     slot(7, 8),
-		colorMagenta:  slot(5, 13),
-		colorCyan:     slot(6, 14),
+		colorRed:      role(1, 9),
+		colorYellow:   role(3, 11),
+		colorGreen:    role(2, 10),
+		colorBlue:     role(4, 12),
+		colorGray:     gray,
+		colorMagenta:  role(5, 13),
+		colorCyan:     role(6, 14),
 		colorBgRed:    track,
 		colorBgYellow: track,
 		colorBgGreen:  track,

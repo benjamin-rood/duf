@@ -43,7 +43,7 @@ var (
 	sortBy   = flag.String("sort", "mountpoint", "sort output by: "+strings.Join(columnIDs(), ", "))
 	reverse  = flag.Bool("reverse", false, "reverse sort order")
 	width    = flag.Uint("width", 0, "max output width")
-	themeOpt = flag.String("theme", defaultThemeName(), "color themes: dark, light, ansi; auto computes colours from the terminal palette, ansi uses its palette slots")
+	themeOpt = flag.String("theme", defaultThemeName(), "color themes: auto, dark, light, ansi (auto asks the terminal for its palette, falling back to ansi)")
 	styleOpt = flag.String("style", defaultStyleName(), "style: unicode, ascii")
 
 	availThreshold = flag.String("avail-threshold", "10G,1G", "specifies the coloring threshold (yellow, red) of the avail column, must be integer with optional SI prefixes")
@@ -224,8 +224,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if env == termenv.ANSI {
-		// enforce ANSI theme for limited color support
+	if env == termenv.ANSI && *themeOpt != "auto" {
+		// enforce ANSI theme for limited color support (auto chooses for itself)
 		theme, err = loadTheme("ansi")
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
