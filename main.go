@@ -43,7 +43,7 @@ var (
 	sortBy   = flag.String("sort", "mountpoint", "sort output by: "+strings.Join(columnIDs(), ", "))
 	reverse  = flag.Bool("reverse", false, "reverse sort order")
 	width    = flag.Uint("width", 0, "max output width")
-	themeOpt = flag.String("theme", defaultThemeName(), "color themes: dark, light, ansi; ansi follows the terminal palette")
+	themeOpt = flag.String("theme", defaultThemeName(), "color themes: dark, light, ansi; auto computes colours from the terminal palette, ansi uses its palette slots")
 	styleOpt = flag.String("style", defaultStyleName(), "style: unicode, ascii")
 
 	availThreshold = flag.String("avail-threshold", "10G,1G", "specifies the coloring threshold (yellow, red) of the avail column, must be integer with optional SI prefixes")

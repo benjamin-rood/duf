@@ -2,8 +2,11 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"strconv"
 
 	"github.com/muesli/termenv"
+	"golang.org/x/term"
 )
 
 // Theme defines a color theme used for printing tables.
@@ -22,13 +25,23 @@ type Theme struct {
 }
 
 func defaultThemeName() string {
-	// The ansi theme names palette slots, not colours, so the terminal's own
-	// theme decides what they look like. No background detection is needed.
-	return "ansi"
+	return "auto"
 }
 
 func loadTheme(theme string) (Theme, error) {
 	themes := make(map[string]Theme)
+
+	if theme == "auto" {
+		// Computed from the terminal's own palette; where the terminal is
+		// not asked or does not answer, the ansi theme, which names palette
+		// slots and so follows the terminal without being told its colours.
+		theme = "ansi"
+		if term.IsTerminal(int(os.Stdout.Fd())) {
+			if p, ok := queryPalette(); ok {
+				return autoTheme(p), nil
+			}
+		}
+	}
 
 	themes["dark"] = Theme{
 		colorRed:      env.Color("#E88388"),
@@ -57,13 +70,13 @@ func loadTheme(theme string) (Theme, error) {
 	}
 
 	themes["ansi"] = Theme{
-		colorRed:      env.Color("9"),
-		colorYellow:   env.Color("11"),
-		colorGreen:    env.Color("10"),
-		colorBlue:     env.Color("12"),
-		colorGray:     env.Color("7"),
-		colorMagenta:  env.Color("13"),
-		colorCyan:     env.Color("8"),
+		colorRed:     env.Color("9"),
+		colorYellow:  env.Color("11"),
+		colorGreen:   env.Color("10"),
+		colorBlue:    env.Color("12"),
+		colorGray:    env.Color("7"),
+		colorMagenta: env.Color("13"),
+		colorCyan:    env.Color("8"),
 		// One neutral track (bright black) behind every bar: the filled part
 		// is the bright colour, the unfilled part is the track.
 		colorBgRed:    env.Color("8"),
@@ -76,4 +89,28 @@ func loadTheme(theme string) (Theme, error) {
 	}
 
 	return themes[theme], nil
+}
+
+// autoTheme builds a theme from what the terminal reports about its colours:
+// each role takes the palette slot (normal or bright) that contrasts most with
+// the background, and the bar track is the background nudged toward the
+// foreground, so it shows on any background, light or dark.
+func autoTheme(p palette) Theme {
+	slot := func(a, b int) termenv.Color { return env.Color(strconv.Itoa(p.readable(a, b))) }
+	track := env.Color("8")
+	if env == termenv.TrueColor {
+		track = env.Color(mix(p.bg, p.fg, 0.18).hex())
+	}
+	return Theme{
+		colorRed:      slot(1, 9),
+		colorYellow:   slot(3, 11),
+		colorGreen:    slot(2, 10),
+		colorBlue:     slot(4, 12),
+		colorGray:     slot(7, 8),
+		colorMagenta:  slot(5, 13),
+		colorCyan:     slot(6, 14),
+		colorBgRed:    track,
+		colorBgYellow: track,
+		colorBgGreen:  track,
+	}
 }
