@@ -2,8 +2,11 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"strconv"
 
 	"github.com/muesli/termenv"
+	"golang.org/x/term"
 )
 
 // Theme defines a color theme used for printing tables.
@@ -30,6 +33,17 @@ func defaultThemeName() string {
 
 func loadTheme(theme string) (Theme, error) {
 	themes := make(map[string]Theme)
+
+	if theme == "adaptive" {
+		// fall back to ansi if the terminal can't be asked
+		theme = "ansi"
+		if (env == termenv.TrueColor || env == termenv.ANSI256) &&
+			os.Getenv("TERM") != "dumb" && term.IsTerminal(int(os.Stdout.Fd())) { //nolint:gosec
+			if p, ok := queryPalette(); ok {
+				return adaptiveTheme(p), nil
+			}
+		}
+	}
 
 	themes["dark"] = Theme{
 		colorRed:      env.Color("#E88388"),
@@ -75,4 +89,31 @@ func loadTheme(theme string) (Theme, error) {
 	}
 
 	return themes[theme], nil
+}
+
+// adaptiveTheme builds a theme from the colors of the terminal's palette. A
+// color uses its palette slot if that can be read, and is otherwise lifted
+// toward the foreground color.
+func adaptiveTheme(p palette) Theme {
+	color := func(normal, bright int) termenv.Color {
+		slot := p.readableSlot(normal, bright)
+		if contrast(p.slot[slot], p.bg) < readableContrast {
+			return env.Color(p.lift(p.slot[slot]).hex())
+		}
+		return env.Color(strconv.Itoa(slot))
+	}
+	track := env.Color(mix(p.bg, p.fg, trackMix).hex())
+
+	return Theme{
+		colorRed:      color(1, 9),  //nolint:mnd
+		colorYellow:   color(3, 11), //nolint:mnd
+		colorGreen:    color(2, 10), //nolint:mnd
+		colorBlue:     color(4, 12), //nolint:mnd
+		colorGray:     env.Color(mix(p.fg, p.bg, dimMix).hex()),
+		colorMagenta:  color(5, 13), //nolint:mnd
+		colorCyan:     color(6, 14), //nolint:mnd
+		colorBgRed:    track,
+		colorBgYellow: track,
+		colorBgGreen:  track,
+	}
 }
